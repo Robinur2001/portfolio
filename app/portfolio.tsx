@@ -6,7 +6,7 @@ import { useLanguage, translateTree } from "./language";
 import { initialProjects, type Project } from "@/lib/projects";
 import { certificates, type Certificate } from "@/lib/certificates";
 
-const skills = ["PHP", "JavaScript", "Python", "C#", "HTML & CSS", "Laravel", "SQL", "Unity"];
+const skills = ["PHP", "JavaScript", "Python", "C", "C++", "C#", "HTML & CSS", "Laravel", "SQL", "Unity", "Claude Code", "OpenAI Codex", "Ollama · LLM locali"];
 type CvKind = "it" | "en" | "hospitality";
 export default function Portfolio() {
   const { t } = useLanguage();
