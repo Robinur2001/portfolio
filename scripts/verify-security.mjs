@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+const base = process.argv[2] || "http://127.0.0.1:5173";
+const origin = new URL(base).origin;
+const results = [];
+async function check(name, route, options, expected) {
+  const r = await fetch(new URL(route, base), { redirect: "manual", ...options });
+  assert.equal(r.status, expected, name);
+  results.push({ check: name, status: r.status });
+  return r;
+}
+const home = await check("Homepage", "/", {}, 200);
+const html = await home.text();
+assert(!/[\w.+-]+@gmail\.com/.test(html), "The public HTML must not contain contact details");
+await check("Contacts require CAPTCHA", "/api/contacts", {}, 403);
+await check("CV requires CAPTCHA", "/api/cv", {}, 403);
+await check("IT CV requires CAPTCHA", "/api/cv?type=it", {}, 403);
+await check("English CV requires CAPTCHA", "/api/cv?type=en", {}, 403);
+await check("Hospitality CV requires CAPTCHA", "/api/cv?type=hospitality", {}, 403);
+await check("No public hospitality PDF bypass", "/RobertoErcolino_Hospitality.pdf", {}, 404);
+await check("No public PDF bypass", "/Curriculum_Roberto_Ercolino_Italiano.pdf", {}, 404);
+await check("No forged session", "/api/contacts", { headers: { Cookie: `portfolio_contact=${Date.now() + 50000}.forged.signature` } }, 403);
+await check("CAPTCHA requires same origin", "/api/challenge", { method: "POST", headers: { Origin: "https://example.org" } }, 403);
+await check("Contacts reject cross origin", "/api/contacts", { method: "POST", headers: { Origin: "https://example.org" }, body: "{}" }, 403);
+await check("Contacts reject malformed data", "/api/contacts", { method: "POST", headers: { Origin: origin }, body: "not-json" }, 400);
+await check("Contacts limit body size", "/api/contacts", { method: "POST", headers: { Origin: origin }, body: "x".repeat(2000) }, 413);
+await check("Projects reject anonymous writes", "/api/projects", { method: "POST", headers: { Origin: origin }, body: "{}" }, 403);
+await check("Projects reject anonymous deletes", "/api/projects?id=anything", { method: "DELETE", headers: { Origin: origin } }, 403);
+await check("Projects remain readable", "/api/projects", {}, 200);
+const cv = await fetch(new URL("/api/cv", base));
+assert.match(cv.headers.get("cache-control") || "", /no-store/, "Sensitive responses must not be cached");
+console.log(JSON.stringify({ passed: results.length + 2, results }, null, 2));

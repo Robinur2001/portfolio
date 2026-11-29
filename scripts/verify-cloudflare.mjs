@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const origin = process.argv[2] || 'http://127.0.0.1:5174';
+const request = (path, data, cookie = '', extra = {}) => fetch(origin + path, {method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie,...extra},body:JSON.stringify(data)});
+const password = (await readFile(new URL('../.admin-password.txt',import.meta.url),'utf8')).trim();
+assert.equal((await fetch(origin+'/api/projects')).status,200);
+assert.equal((await fetch(origin+'/api/cv')).status,403);
+assert.equal((await request('/api/projects',{},'',{'oai-authenticated-user-email':'owner@example.com'})).status,403);
+assert.equal((await request('/api/admin/login',{password},'',{Origin:'https://other.example'})).status,403);
+assert.equal((await request('/api/admin/login',{password:'incorrect-password'})).status,401);
+const login=await request('/api/admin/login',{password});
+assert.equal(login.status,200);
+const cookie=login.headers.get('set-cookie');
+assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Strict/);
+if(origin.startsWith('https:'))assert.match(cookie,/Secure/);
+assert.equal((await fetch(origin+'/studio',{headers:{Cookie:cookie}})).status,200);
+assert.equal((await request('/api/projects',{},cookie)).status,400);
+assert.equal((await request('/api/projects',{},cookie.slice(0,30)+'bad')).status,403);
+if(origin.startsWith('http://127.0.0.1:')){
+ const project={id:'migration-qa-only',title:'Verifica migrazione',category:'Sviluppo web',year:'2026',description:'Progetto temporaneo di verifica della migrazione.',tags:['Test'],url:'',repository:'',visual:'web'};
+ assert.equal((await request('/api/projects',project,cookie)).status,200);
+ assert.ok((await (await fetch(origin+'/api/projects')).json()).projects.some(p=>p.id===project.id));
+ assert.equal((await fetch(origin+'/api/projects?id='+project.id,{method:'DELETE',headers:{Cookie:cookie,Origin:origin}})).status,200);
+ assert.ok(!(await (await fetch(origin+'/api/projects')).json()).projects.some(p=>p.id===project.id));
+}
+const challenge=await request('/api/challenge',{});assert.equal(challenge.status,200);
+const data=await challenge.json();assert.match(data.image,/^data:image\/svg\+xml;base64,/);
+assert.equal((await request('/api/contacts',{id:data.id,answer:'000000'})).status,400);
+assert.equal((await request('/api/admin/logout',{},cookie)).status,200);
+console.log('Verifiche riuscite: database, login, sessione, permessi, CAPTCHA e protezione curriculum.');
